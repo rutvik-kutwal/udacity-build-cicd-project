@@ -76,11 +76,32 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-2
+
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig \
+            --region ap-southeast-2 \
+            --name movie-picture-cluster
+
+      - name: Get backend API URL
+        id: backend-url
+        run: |
+          BACKEND_HOST=$(kubectl get svc backend -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "api_url=http://$BACKEND_HOST" >> "$GITHUB_OUTPUT"
+
       - name: Build Docker image
         working-directory: starter/frontend
+        env:
+          REACT_APP_MOVIE_API_URL: ${{ steps.backend-url.outputs.api_url }}
         run: |
           docker build \
-            --build-arg REACT_APP_MOVIE_API_URL=http://localhost:5000 \
+            --build-arg REACT_APP_MOVIE_API_URL="$REACT_APP_MOVIE_API_URL" \
             --tag mp-frontend:${{ github.sha }} .
 
   deploy:
@@ -103,6 +124,12 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig \
+            --region ap-southeast-2 \
+            --name movie-picture-cluster
+
       - name: Build and push frontend image
         working-directory: starter/frontend
         env:
@@ -110,16 +137,13 @@ jobs:
           ECR_REPOSITORY: mp-frontend
           IMAGE_TAG: ${{ github.sha }}
         run: |
+          BACKEND_HOST=$(kubectl get svc backend -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          BACKEND_API_URL="http://$BACKEND_HOST"
+
           docker build \
-            --build-arg REACT_APP_MOVIE_API_URL=http://localhost:5000 \
+            --build-arg REACT_APP_MOVIE_API_URL="$BACKEND_API_URL" \
             --tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-
-      - name: Configure kubectl
-        run: |
-          aws eks update-kubeconfig \
-            --region ap-southeast-2 \
-            --name movie-picture-cluster
 
       - name: Install Kustomize
         run: |
