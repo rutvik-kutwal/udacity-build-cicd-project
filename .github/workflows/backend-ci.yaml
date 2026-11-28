@@ -41,6 +41,8 @@ jobs:
 
       - name: Install dependencies
         working-directory: starter/backend
+        env:
+          CFLAGS: "-Wno-error=incompatible-pointer-types"
         run: pipenv install --dev
 
       - name: Run lint
@@ -78,6 +80,8 @@ jobs:
 
       - name: Install dependencies
         working-directory: starter/backend
+        env:
+          CFLAGS: "-Wno-error=incompatible-pointer-types"
         run: pipenv install --dev
 
       - name: Run tests
